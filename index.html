@@ -273,17 +273,98 @@ const siteUrl=w=>isHttp(w)?w:"https://"+w;
 
 const getGoogleKey=()=>{try{return JSON.parse(localStorage.getItem("geni_keys")||"{}")["Google Places / PageSpeed API"]||EMBEDDED_GOOGLE_KEY;}catch{return EMBEDDED_GOOGLE_KEY;}};
 
+// A Facebook/Instagram/Yelp/Linktree page isn't a website of their own, so those count as "no website"
+const NOT_A_SITE=/(^|\.)(facebook\.com|fb\.com|fb\.me|instagram\.com|tiktok\.com|yelp\.com|linktr\.ee|linkedin\.com|nextdoor\.com|thumbtack\.com|angi\.com|yellowpages\.com|business\.site|g\.page|goo\.gl)$/i;
+function isRealSite(u){
+  if(!u)return false;
+  try{return !NOT_A_SITE.test(new URL(siteUrl(u)).hostname);}catch{return true;}
+}
+
+// Google bills each search page. 1,000 a month are free for this type of search, so keep count (this browser only)
+const FREE_SEARCHES=1000;
+const usageKey=()=>"geni_gsearch_"+new Date().toISOString().slice(0,7);
+const searchesUsed=()=>{try{return Number(localStorage.getItem(usageKey()))||0;}catch{return 0;}};
+const countSearch=()=>{try{localStorage.setItem(usageKey(),String(searchesUsed()+1));}catch{}};
+
+const LEAD_FIELDS=["id","displayName","formattedAddress","shortFormattedAddress","rating","userRatingCount","websiteUri","nationalPhoneNumber","regularOpeningHours","photos","googleMapsUri","businessStatus"].map(f=>"places."+f).join(",");
+
 // Places API (New) Text Search — supports browser CORS (the legacy maps/api/place/* endpoints do not)
+async function placesSearch(key,body,mask=LEAD_FIELDS){
+  for(let attempt=0;;attempt++){
+    countSearch();
+    const r=await fetch("https://places.googleapis.com/v1/places:searchText",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Goog-Api-Key":key,"X-Goog-FieldMask":mask},
+      body:JSON.stringify(body)
+    });
+    const d=await r.json().catch(()=>({}));
+    if(r.ok)return d;
+    if((r.status===429||r.status>=500)&&attempt<2){await new Promise(x=>setTimeout(x,1500*(attempt+1)));continue;}
+    throw new Error(d.error?.message||("Places search failed ("+r.status+")"));
+  }
+}
 async function placesTextSearch(key,textQuery,max=20){
-  const r=await fetch("https://places.googleapis.com/v1/places:searchText",{
-    method:"POST",
-    headers:{"Content-Type":"application/json","X-Goog-Api-Key":key,
-      "X-Goog-FieldMask":"places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.rating,places.userRatingCount,places.websiteUri,places.nationalPhoneNumber,places.regularOpeningHours,places.photos,places.googleMapsUri,places.businessStatus"},
-    body:JSON.stringify({textQuery,maxResultCount:max})
-  });
-  const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(d.error?.message||("Places search failed ("+r.status+")"));
-  return d.places||[];
+  return (await placesSearch(key,{textQuery,pageSize:max,includePureServiceAreaBusinesses:true})).places||[];
+}
+
+// Extra wordings per niche: Google returns different businesses for each one
+const NICHE_TERMS={
+  "Plumbing":["Plumber","Drain cleaning"],"Contractors":["General contractor","Handyman","Home remodeling"],
+  "Landscaping":["Landscaper","Lawn care","Tree service"],"Dental":["Dentist"],"Insurance":["Insurance agency"],
+  "Pest Control":["Exterminator"],"Vets":["Veterinarian"],"HVAC":["Air conditioning repair","Heating contractor"],
+  "Roofing":["Roofing contractor","Gutter service"],"Auto Repair":["Mechanic","Auto body shop","Mobile mechanic"],
+  "Restaurants":["Restaurant","Takeout","Caterer"],"Beauty Salons":["Hair salon","Nail salon","Barber shop","Braiding salon","Lash and brow studio"],
+  "Chiropractors":["Chiropractor"],"Electricians":["Electrician"],"Law Firms":["Lawyer"],
+};
+const splitRect=r=>{
+  const a=(r.low.latitude+r.high.latitude)/2,o=(r.low.longitude+r.high.longitude)/2,P=(x,y)=>({latitude:x,longitude:y});
+  return[{low:r.low,high:P(a,o)},{low:P(r.low.latitude,o),high:P(a,r.high.longitude)},{low:P(a,r.low.longitude),high:P(r.high.latitude,o)},{low:P(a,o),high:r.high}];
+};
+
+// Works through a queue of searches: whole area first, then each section, splitting busy sections until Google stops capping results
+async function deepScan({key,t,budget,wide,pending,onProgress,stopped}){
+  const where=t.zip||t.area;
+  let calls=0,lastErr=null,fails=0;
+  let queue=pending?[...pending]:null;
+  if(!queue){
+    let rect=null;
+    for(const extra of [{includedType:t.zip?"postal_code":"locality"},{}]){
+      if(rect)break;
+      try{calls++;rect=(await placesSearch(key,{textQuery:where,pageSize:1,...extra},"places.viewport")).places?.[0]?.viewport||null;}catch(e){lastErr=e;}
+    }
+    if(rect&&wide)rect={low:{latitude:rect.low.latitude-0.18,longitude:rect.low.longitude-0.22},high:{latitude:rect.high.latitude+0.18,longitude:rect.high.longitude+0.22}};
+    const terms=t.niches.map(n=>[n,NICHE_TERMS[n]||[]]);
+    queue=terms.map(([n])=>({n,q:n+" in "+where}));
+    const most=Math.max(...terms.map(x=>x[1].length));
+    if(rect)queue.push(...terms.map(([n])=>({n,q:n,r:rect,d:0})));
+    for(let i=0;i<most;i++)for(const[n,x]of terms)if(x[i])queue.push(rect?{n,q:x[i],r:rect,d:0}:{n,q:x[i]+" in "+where});
+  }
+  const found=new Map();
+  const halt=()=>stopped()||calls>=budget||fails>=5;
+  const worker=async()=>{
+    while(queue.length&&!halt()){
+      const k=queue.shift();
+      let token=null,count=0,done=false;
+      try{
+        for(let page=0;page<3;page++){
+          if(halt())break;
+          calls++;
+          const d=await placesSearch(key,{textQuery:k.q,pageSize:20,includePureServiceAreaBusinesses:true,...(k.r?{locationRestriction:{rectangle:k.r}}:{}),...(token?{pageToken:token}:{})},LEAD_FIELDS+",nextPageToken");
+          for(const p of d.places||[]){count++;if(p.id&&!found.has(p.id)&&(!p.businessStatus||p.businessStatus==="OPERATIONAL"))found.set(p.id,{p,niche:k.n});}
+          onProgress({calls,found});
+          token=d.nextPageToken;
+          if(!token||page===2){done=true;break;}
+        }
+        fails=0;
+        if(!done){queue.unshift(k);break;}
+        // Busy section (or the first pass over the whole area): search its four quarters too
+        if(k.r&&(k.d===0||count>=40)&&k.r.high.latitude-k.r.low.latitude>0.012)queue.push(...splitRect(k.r).map(x=>({...k,r:x,d:k.d+1})));
+      }catch(e){lastErr=e;fails++;console.error("Search failed:",k.q,e);queue.push(k);}
+    }
+  };
+  // One search first so a bad key fails fast, then four at a time
+  await Promise.all([0,1,2,3].map(async i=>{if(i)await new Promise(x=>setTimeout(x,400*i));return worker();}));
+  return{found,pending:queue,calls,error:lastErr};
 }
 
 function downloadFile(name,text,type="text/csv"){
@@ -633,7 +714,7 @@ function LeadPreview({leads,index,setIndex,onClose,onImport}){
   if(!l)return null;
   const fromGoogle=!!(l.placeId||l.mapsUrl);
   const info=[["Business Name",l.biz],["Contact Name",l.name&&l.name!==l.biz?l.name:""],["Phone",l.phone],["Email",l.email],
-    ["Website",l.website&&l.hasWeb?<a href={siteUrl(l.website)} target="_blank" rel="noreferrer" style={{color:"var(--accent)",wordBreak:"break-all"}}>{l.website}</a>:<span style={{color:"var(--red)"}}>None found</span>],
+    ["Website",l.website?<span>{!l.hasWeb&&<span style={{color:"var(--red)"}}>No site of their own, only </span>}<a href={siteUrl(l.website)} target="_blank" rel="noreferrer" style={{color:"var(--accent)",wordBreak:"break-all"}}>{l.website}</a></span>:<span style={{color:"var(--red)"}}>None found</span>],
     ["Niche",l.niche],["Address",l.location],["Google Business Profile",<GbpLink c={l}/>]];
   const google=[["Rating",l.rating?"⭐ "+l.rating+"/5":"No rating"],["Reviews",l.reviewCount??0],["Photos",l.photoCount==null?"—":l.photoCount>=10?"10+":l.photoCount],["Hours",l.hasHours?"Listed":"Not listed"]];
   return(
@@ -736,7 +817,7 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
       if(live.pageSpeed){enriched.ws=Math.round((live.pageSpeed*0.6)+(enriched.ws*0.4));}
       if(live.photoCount>3){enriched.listings=Math.min(100,enriched.listings+15);}
       if(live.websiteFromGoogle&&!enriched.website){enriched.website=live.websiteFromGoogle;}
-      if(live.found){enriched.hasWeb=!!enriched.website;}
+      if(live.found){enriched.hasWeb=isRealSite(enriched.website);}
       if(live.phone&&!enriched.phone){enriched.phone=live.phone;}
       if(live.mapsUrl&&!enriched.mapsUrl){enriched.mapsUrl=live.mapsUrl;enriched.placeId=live.placeId;}
       enriched.grade=s2g(ovr(enriched));
@@ -964,85 +1045,96 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
   useEffect(()=>{try{localStorage.setItem("geni_territories",JSON.stringify(territories));}catch{}},[territories]);
   const [showNew,setShowNew]=useState(false);
   const [scanning,setScanning]=useState(null);
-  const [scanStep,setScanStep]=useState(0);
   const [activeTerr,setActiveTerr]=useState(null);
   const [websiteFilter,setWebsiteFilter]=useState("all");
   const [preview,setPreview]=useState(null);
+  const [prog,setProg]=useState({calls:0,budget:1,found:0,noWeb:0});
+  const [depth,setDepth]=useState(150);
+  const [wide,setWide]=useState(false);
+  const [allowPaid,setAllowPaid]=useState(false);
+  const [showRows,setShowRows]=useState(200);
+  const stopRef=useRef(false);
+  useEffect(()=>()=>{stopRef.current=true;},[]); // leaving the page stops the scan
+  useEffect(()=>{setShowRows(200);setPreview(null);const t=territories.find(x=>x.id===activeTerr);if(t)setWide(!!t.wide);},[activeTerr]);
   const [form,setForm]=useState({name:"",area:"Atlanta, GA",zip:"",niches:[],noWebOnly:false,gradeFilter:"all"});
-
-  const scanSteps=["Geocoding area","Searching Google Maps","Checking website status","Scoring leads","Done"];
 
   const toggleNiche=(n)=>{
     const arr=form.niches.includes(n)?form.niches.filter(x=>x!==n):[...form.niches,n];
     setForm(f=>({...f,niches:arr}));
   };
 
-  const runScan=async(t)=>{
+  const toLead=({p,niche},t)=>{
+    const website=p.websiteUri||"",hasWeb=isRealSite(website),hasHours=!!p.regularOpeningHours;
+    const rating=p.rating||0,count=p.userRatingCount||0,photos=p.photos?.length||0;
+    const lead={
+      id:p.id,biz:p.displayName?.text||"Unknown",name:p.displayName?.text||"Unknown",title:"Owner",niche,
+      phone:p.nationalPhoneNumber||"",email:"",
+      location:p.shortFormattedAddress||p.formattedAddress||(t.zip||t.area),website,hasWeb,
+      rating,reviewCount:count,
+      seo:hasWeb?40:10,reviews:count?Math.min(100,Math.round(count*1.2+(rating/5)*20)):10,social:hasWeb?30:15,
+      ws:hasWeb?45:0,ads:hasWeb?20:5,listings:Math.min(100,(count?40:10)+(hasWeb?20:0)+(hasHours?15:0)+(photos?15:0)),ecom:hasWeb?15:0,tech:hasWeb?25:5,
+      status:"new",placeId:p.id,photoCount:photos,hasHours,serviceArea:!p.formattedAddress,
+      mapsUrl:p.googleMapsUri||`https://www.google.com/maps/place/?q=place_id:${p.id}`
+    };
+    lead.grade=s2g(ovr(lead)); // same formula as the grade shown in the table
+    return lead;
+  };
+
+  // Adds what a scan found to the leads already in the territory. No-website businesses go first, then the ones with a phone number
+  const saveFound=(t,found,extra={})=>setTerritories(ts=>ts.map(x=>{
+    if(x.id!==t.id)return x;
+    const by=new Map((x.leads||[]).map(l=>[l.placeId||l.id,l]));
+    const seen=new Set([...(x.seenIds||by.keys()),...found.keys()]);
+    for(const f of found.values()){
+      const l=toLead(f,x);
+      if(x.noWebOnly&&l.hasWeb){by.delete(l.placeId);continue;}
+      if(x.gradeFilter==="F"&&l.grade!=="F")continue;
+      if(x.gradeFilter==="D"&&l.grade!=="D"&&l.grade!=="F")continue;
+      by.set(l.placeId,l);
+    }
+    const leads=[...by.values()].sort((a,b)=>(a.hasWeb-b.hasWeb)||(!!b.phone-!!a.phone)||((b.reviewCount||0)-(a.reviewCount||0)));
+    return{...x,...extra,leads,seenIds:[...seen],totalFound:leads.length,noWeb:leads.filter(l=>!l.hasWeb).length,gradeF:leads.filter(l=>l.grade==="F").length,gradeD:leads.filter(l=>l.grade==="D").length};
+  }));
+
+  const canContinue=(t)=>!!t.pending?.length&&!!t.wide===wide;
+
+  const runScan=async(t,useWide=wide)=>{
+    if(scanning)return;
     const key=getGoogleKey();
     if(!key){toastFn("⚠️ Add Google Places API key in Settings");return;}
-    setScanning(t.id);setScanStep(1);
+    const left=FREE_SEARCHES-searchesUsed();
+    if(!allowPaid&&left<=0){toastFn("⚠️ This month's 1,000 free Google searches are used up. Open the territory and tick “Allow paid searches” to keep going");return;}
+    const budget=allowPaid?depth:Math.min(depth,left);
+    const pending=t.pending?.length&&!!t.wide===!!useWide?t.pending:null;
+    stopRef.current=false;
+    setScanning(t.id);setProg({calls:0,budget,found:0,noWeb:0});
+    let saved=0;
     try{
-      const where=t.zip?t.zip:t.area;
-      setScanStep(2);
-
-      // Search each niche with Places API (New) Text Search — one call returns website, phone, hours and photos
-      const allLeads=[];
-      const seen=new Set();
-      let lastErr=null;
-      for(const niche of t.niches){
-        try{
-          const places=await placesTextSearch(key,`${niche} in ${where}`,20);
-          for(const p of places){
-            if(seen.has(p.id))continue;
-            seen.add(p.id);
-            const website=p.websiteUri||"";
-            const hasWebDetail=!!website;
-            const hasHours=!!p.regularOpeningHours;
-            const rating=p.rating||0,count=p.userRatingCount||0,photos=p.photos?.length||0;
-            const reviewScore=count?Math.min(100,Math.round(count*1.2+(rating/5)*20)):10;
-            const listingScore=Math.min(100,(count?40:10)+(hasWebDetail?20:0)+(hasHours?15:0)+(photos?15:0));
-            const wsScore=hasWebDetail?45:0;
-            const lead={
-              id:p.id,biz:p.displayName?.text||"Unknown",name:p.displayName?.text||"Unknown",title:"Owner",niche,
-              phone:p.nationalPhoneNumber||"",email:"",
-              location:p.shortFormattedAddress||p.formattedAddress||t.area,website,hasWeb:hasWebDetail,
-              rating,reviewCount:count,
-              seo:hasWebDetail?40:10,reviews:reviewScore,social:hasWebDetail?30:15,
-              ws:wsScore,ads:hasWebDetail?20:5,listings:listingScore,ecom:hasWebDetail?15:0,tech:hasWebDetail?25:5,
-              status:"new",placeId:p.id,photoCount:photos,hasHours,
-              mapsUrl:p.googleMapsUri||`https://www.google.com/maps/place/?q=place_id:${p.id}`
-            };
-            lead.grade=s2g(ovr(lead)); // same formula as the grade shown in the table
-            allLeads.push(lead);
-          }
-        }catch(e){lastErr=e;console.error("Niche search failed for",niche,e);}
+      const res=await deepScan({key,t,budget,wide:useWide,pending,stopped:()=>stopRef.current,onProgress:({calls,found})=>{
+        setProg({calls,budget,found:found.size,noWeb:[...found.values()].filter(f=>!isRealSite(f.p.websiteUri)).length});
+        if(calls-saved>=15){saved=calls;saveFound(t,new Map(found));} // keep results if the tab closes mid-scan
+      }});
+      if(!res.found.size&&res.error){toastFn("❌ Google search failed: "+res.error.message.slice(0,120));}
+      else{
+        const before=new Set((t.leads||[]).map(l=>l.placeId||l.id));
+        const fresh=[...res.found.values()].filter(f=>!before.has(f.p.id));
+        saveFound(t,res.found,{pending:res.pending.slice(0,3000),wide:!!useWide,scannedAt:new Date().toISOString()});
+        toastFn(`✅ ${fresh.length} new businesses found, ${fresh.filter(f=>!isRealSite(f.p.websiteUri)).length} with no website`+(res.pending.length?" · tap Pull More for the rest":" · area fully covered"));
       }
-      if(!allLeads.length&&lastErr){
-        toastFn("❌ Google search failed: "+lastErr.message.slice(0,120));
-        setScanning(null);setScanStep(0);return;
-      }
-      setScanStep(3);
-
-      // Step 3: Apply filters
-      let filtered=allLeads;
-      if(t.noWebOnly)filtered=filtered.filter(l=>!l.hasWeb);
-      if(t.gradeFilter==="F")filtered=filtered.filter(l=>l.grade==="F");
-      if(t.gradeFilter==="D")filtered=filtered.filter(l=>l.grade==="D"||l.grade==="F");
-
-      setScanStep(4);
-      const noWeb=filtered.filter(l=>!l.hasWeb).length;
-      const gradeF=filtered.filter(l=>l.grade==="F").length;
-      const gradeD=filtered.filter(l=>l.grade==="D").length;
-      setTerritories(ts=>ts.map(x=>x.id===t.id?{...x,leads:filtered,totalFound:filtered.length,noWeb,gradeF,gradeD}:x));
-      setScanStep(5);
-      setScanning(null);setScanStep(0);
-      toastFn(`✅ Found ${filtered.length} real businesses in ${t.area}`);
-    }catch(e){
-      console.error("Territory scan error:",e);
-      toastFn("❌ Scan failed — check API key in Settings");
-      setScanning(null);setScanStep(0);
-    }
+    }catch(e){console.error("Territory scan error:",e);toastFn("❌ Scan failed: "+e.message.slice(0,100));}
+    setScanning(null);
   };
+
+  const scanProgress=(
+    <div onClick={e=>e.stopPropagation()}>
+      <div style={{height:6,background:"var(--border)",borderRadius:3,overflow:"hidden",marginBottom:10}}>
+        <div style={{width:`${Math.min(100,(prog.calls/prog.budget)*100)}%`,height:"100%",background:"#EE7D45",transition:"width 0.4s"}}/>
+      </div>
+      <div style={{fontSize:13,fontWeight:600}}>{prog.found} businesses · <span style={{color:"var(--red)"}}>{prog.noWeb} with no website</span></div>
+      <div style={{fontSize:11,color:"var(--text2)",margin:"2px 0 10px"}}>Search {prog.calls} of up to {prog.budget}</div>
+      <button className="btn btn-secondary btn-sm" onClick={()=>{stopRef.current=true;}}>Stop and keep results</button>
+    </div>
+  );
 
   const createTerritory=()=>{
     if(!form.name||!form.niches.length){toastFn("⚠️ Add a name and at least one niche");return;}
@@ -1077,9 +1169,22 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
               <option value="no">No website only</option>
               <option value="yes">Has website only</option>
             </select>
-            <button className="btn btn-primary btn-sm" onClick={()=>runScan(terr)}>⚡ Re-Scan</button>
+            <button className="btn btn-primary btn-sm" style={{whiteSpace:"nowrap"}} onClick={()=>runScan(terr)}>{canContinue(terr)?"⚡ Pull More":"⚡ Scan"}</button>
             <button className="btn btn-secondary btn-sm" onClick={()=>{if(onImportContacts&&filteredLeads.length){const leads=filteredLeads.map(l=>({...l,id:Date.now()+Math.random(),status:"new",source:"Territory: "+terr.name}));const added=onImportContacts(leads);toastFn(added?"📥 "+added+" leads imported to Contacts"+(added<leads.length?" ("+(leads.length-added)+" already there)":""):"ℹ️ All "+leads.length+" leads are already in Contacts");}else{toastFn("⚠️ No leads to import");}}}>Import All</button>
           </div>
+        </div>
+
+        <div className="card" style={{padding:"12px 14px",marginBottom:16,display:"flex",gap:16,alignItems:"center",flexWrap:"wrap",fontSize:12}}>
+          <label style={{display:"flex",alignItems:"center",gap:6}}>Scan size
+            <select value={depth} onChange={e=>setDepth(Number(e.target.value))} style={{border:"1px solid var(--border)",borderRadius:6,padding:"6px 8px",fontSize:12,background:"var(--white)",color:"var(--text)"}}>
+              <option value={40}>Quick (up to 40 searches)</option>
+              <option value={150}>Deep (up to 150 searches)</option>
+              <option value={400}>Max (up to 400 searches)</option>
+            </select>
+          </label>
+          <label style={{display:"flex",alignItems:"center",gap:6,cursor:"pointer"}}><input type="checkbox" checked={wide} onChange={e=>setWide(e.target.checked)}/>Include about 12 miles around {terr.zip||terr.area.split(",")[0]}</label>
+          <label style={{display:"flex",alignItems:"center",gap:6,cursor:"pointer"}}><input type="checkbox" checked={allowPaid} onChange={e=>setAllowPaid(e.target.checked)}/>Allow paid searches</label>
+          <span style={{color:"var(--text2)",marginLeft:"auto"}}>{searchesUsed()} of {FREE_SEARCHES.toLocaleString()} free searches counted this month. Paid ones are about 3.5¢ each.</span>
         </div>
 
         <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12,marginBottom:16}}>
@@ -1095,7 +1200,7 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
           <div className="card" style={{padding:0,overflow:"hidden"}}>
             <div style={{padding:"12px 16px",borderBottom:"1px solid var(--border)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <span style={{fontSize:13,fontWeight:600}}>Leads in {terr.name}</span>
-              <span style={{fontSize:11,color:"var(--text2)"}}>{filteredLeads.length} businesses · click any row to see the full record before importing</span>
+              <span style={{fontSize:11,color:"var(--text2)"}}>{filteredLeads.length} businesses{terr.seenIds?.length>terr.totalFound?` kept from ${terr.seenIds.length} checked`:""} · click any row to see the full record before importing</span>
             </div>
             <div style={{overflowX:"auto"}}>
               <table className="dt">
@@ -1106,7 +1211,7 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredLeads.map((l,li)=>{
+                  {filteredLeads.slice(0,showRows).map((l,li)=>{
                     const og=s2g(ovr({...l,ws:l.ws||0,ecom:l.ecom||0,tech:l.tech||0}));
                     return(
                       <tr key={l.id} onClick={()=>setPreview(li)}>
@@ -1129,6 +1234,7 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
                 </tbody>
               </table>
             </div>
+            {filteredLeads.length>showRows&&<div style={{padding:14,textAlign:"center"}}><button className="btn btn-secondary" onClick={()=>setShowRows(n=>n+200)}>Show 200 more ({filteredLeads.length-showRows} left)</button></div>}
           </div>
         ):(
           <div className="card" style={{textAlign:"center",padding:"40px 20px"}}>
@@ -1144,14 +1250,7 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
             <div style={{background:"var(--white)",borderRadius:14,padding:28,width:420,maxWidth:"90vw"}}>
               <div style={{fontFamily:"'Inter',sans-serif",fontSize:16,fontWeight:700,marginBottom:4}}>Scanning {terr.name}...</div>
               <div style={{fontSize:12,color:"var(--text2)",marginBottom:16}}>Finding businesses in {terr.area}</div>
-              <div style={{height:3,background:"var(--border)",borderRadius:2,overflow:"hidden",marginBottom:16}}>
-                <div style={{width:`${(scanStep/scanSteps.length)*100}%`,height:"100%",background:"var(--accent)",transition:"width 0.5s"}}/>
-              </div>
-              {scanSteps.map((s,i)=>(
-                <div key={i} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 0",fontSize:12,color:i<scanStep?"var(--green)":i===scanStep?"var(--text)":"var(--text3)"}}>
-                  <span>{i<scanStep?"✅":i===scanStep?"⏳":"○"}</span>{s}
-                </div>
-              ))}
+              {scanProgress}
             </div>
           </div>
         )}
@@ -1191,14 +1290,7 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
               </div>
             </div>
             <div style={{padding:"14px 16px"}}>
-              {scanning===t.id?(
-                <div>
-                  <div style={{height:3,background:"var(--border)",borderRadius:2,overflow:"hidden",marginBottom:10}}>
-                    <div style={{width:`${(scanStep/scanSteps.length)*100}%`,height:"100%",background:"var(--accent)",transition:"width 0.5s"}}/>
-                  </div>
-                  <div style={{fontSize:11,color:"var(--text2)"}}>Step {scanStep}: {scanSteps[Math.min(scanStep-1,scanSteps.length-1)]||"Starting..."}</div>
-                </div>
-              ):(
+              {scanning===t.id?scanProgress:(
                 <>
                   {[{l:"Businesses found",v:t.totalFound||"—"},{l:"No website",v:t.noWeb||"—",red:true},{l:"Grade F leads",v:t.gradeF||"—"},{l:"Grade D leads",v:t.gradeD||"—"},{l:"Created",v:t.created}].map(s=>(
                     <div key={s.l} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:"1px solid var(--border)",fontSize:12}}>
@@ -1207,7 +1299,7 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
                     </div>
                   ))}
                   <div style={{display:"flex",gap:8,marginTop:12}}>
-                    <button className="btn btn-primary btn-sm" style={{flex:1}} onClick={e=>{e.stopPropagation();runScan(t);}}>⚡ Scan</button>
+                    <button className="btn btn-primary btn-sm" style={{flex:1}} disabled={!!scanning} onClick={e=>{e.stopPropagation();runScan(t,!!t.wide);}}>{t.pending?.length?"⚡ Pull More":"⚡ Scan"}</button>
                     <button className="btn btn-secondary btn-sm" style={{flex:1}} onClick={e=>{e.stopPropagation();setActiveTerr(t.id);}}>View Leads →</button>
                   </div>
                 </>
@@ -2435,17 +2527,20 @@ function App(){
     setActiveContact(null);
   },[]);
 
-  // Returns how many were actually added (duplicates by business name are skipped)
+  // Returns how many were actually added (duplicates are skipped)
   const contactsRef=useRef(contacts);
   contactsRef.current=contacts;
   const importContacts=useCallback((rows)=>{
-    const keyOf=c=>(c.biz||"").toLowerCase().trim();
-    const existing=new Set(contactsRef.current.map(keyOf));
+    // Same Google listing, or same name with a matching (or missing) phone. Two locations of one business both get in
+    const nameOf=c=>(c.biz||"").toLowerCase().trim(),tel=c=>(c.phone||"").replace(/\D/g,"").slice(-10);
+    const ids=new Set(),names=new Map();
+    const remember=c=>{if(c.placeId)ids.add(c.placeId);const n=nameOf(c);names.set(n,[...(names.get(n)||[]),tel(c)]);};
+    contactsRef.current.forEach(remember);
     const fresh=[];
     for(const r of rows.map(normalizeContact)){
-      const k=keyOf(r);
-      if(existing.has(k))continue;
-      existing.add(k);fresh.push(r);
+      const same=names.get(nameOf(r)),p=tel(r);
+      if((r.placeId&&ids.has(r.placeId))||(same&&same.some(x=>!x||!p||x===p)))continue;
+      remember(r);fresh.push(r);
     }
     if(fresh.length)setContacts(cs=>[...cs,...fresh]);
     return fresh.length;
