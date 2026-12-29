@@ -236,6 +236,16 @@ function normalizeContact(c){
   return out;
 }
 
+// Google Business Profile: exact profile link when we have it, otherwise a Google Maps search for the business
+const isHttp=u=>/^https?:\/\//i.test(u||"");
+function gbpLink(c){
+  if(isHttp(c.mapsUrl))return{url:c.mapsUrl,exact:true};
+  const q=encodeURIComponent([c.biz||c.name,c.location].filter(Boolean).join(" "));
+  if(c.placeId)return{url:"https://www.google.com/maps/search/?api=1&query="+q+"&query_place_id="+encodeURIComponent(c.placeId),exact:true};
+  return{url:"https://www.google.com/maps/search/?api=1&query="+q,exact:false};
+}
+const siteUrl=w=>isHttp(w)?w:"https://"+w;
+
 const getGoogleKey=()=>{try{return JSON.parse(localStorage.getItem("geni_keys")||"{}")["Google Places / PageSpeed API"]||EMBEDDED_GOOGLE_KEY;}catch{return EMBEDDED_GOOGLE_KEY;}};
 
 // Places API (New) Text Search — supports browser CORS (the legacy maps/api/place/* endpoints do not)
@@ -574,6 +584,66 @@ function OutreachPanel({contact,toastFn}){
   );
 }
 
+function GbpLink({c,style,short}){
+  const g=gbpLink(c);
+  return <a href={g.url} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} title={g.exact?"Open this business on Google":"No saved profile link yet. Searches Google Maps for this business"} style={{color:"var(--accent)",fontWeight:500,...style}}>{short?(g.exact?"📍 Google profile ↗":"🔍 Find on Google ↗"):(g.exact?"📍 Open Google Business Profile ↗":"🔍 Find on Google Maps ↗")}</a>;
+}
+
+// ── LEAD PREVIEW (full record, before import) ────────────────────────────────
+function LeadPreview({leads,index,setIndex,onClose,onImport}){
+  const l=leads[index];
+  useEffect(()=>{
+    const k=e=>{if(e.key==="Escape")onClose();if(e.key==="ArrowRight"&&index<leads.length-1)setIndex(index+1);if(e.key==="ArrowLeft"&&index>0)setIndex(index-1);};
+    window.addEventListener("keydown",k);return()=>window.removeEventListener("keydown",k);
+  },[index,leads.length]);
+  if(!l)return null;
+  const fromGoogle=!!(l.placeId||l.mapsUrl);
+  const info=[["Business Name",l.biz],["Contact Name",l.name&&l.name!==l.biz?l.name:""],["Phone",l.phone],["Email",l.email],
+    ["Website",l.website&&l.hasWeb?<a href={siteUrl(l.website)} target="_blank" rel="noreferrer" style={{color:"var(--accent)",wordBreak:"break-all"}}>{l.website}</a>:<span style={{color:"var(--red)"}}>None found</span>],
+    ["Niche",l.niche],["Address",l.location],["Google Business Profile",<GbpLink c={l}/>]];
+  const google=[["Rating",l.rating?"⭐ "+l.rating+"/5":"No rating"],["Reviews",l.reviewCount??0],["Photos",l.photoCount==null?"—":l.photoCount>=10?"10+":l.photoCount],["Hours",l.hasHours?"Listed":"Not listed"]];
+  return(
+    <div className="modal-bg" style={{zIndex:600}} onClick={onClose}>
+      <div className="modal lead-preview" style={{maxWidth:680}} onClick={e=>e.stopPropagation()}>
+        <div className="modal-hd">
+          <div style={{display:"flex",alignItems:"center",gap:12,minWidth:0}}>
+            <Grade g={l.grade||"F"} size={34}/>
+            <div style={{minWidth:0}}>
+              <div className="modal-title">{l.biz}</div>
+              <div style={{fontSize:11,color:"var(--text2)"}}>Not imported yet · {index+1} of {leads.length}</div>
+            </div>
+          </div>
+          <button className="btn btn-ghost btn-sm" aria-label="Close" onClick={onClose}>✕</button>
+        </div>
+        <div className="modal-body">
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12,marginBottom:18}}>
+            {info.map(([k,v])=><div key={k}><div className="fi">{k}</div><div style={{fontSize:13}}>{v||"—"}</div></div>)}
+          </div>
+          {fromGoogle&&l.rating!=null&&<div style={{marginBottom:18}}>
+            <div className="card-title" style={{marginBottom:8}}>From Google</div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8}}>
+              {google.map(([k,v])=><div key={k} style={{background:"var(--bg)",border:"1px solid var(--border)",borderRadius:8,padding:"8px 10px"}}><div style={{fontSize:10,color:"var(--text2)"}}>{k}</div><div style={{fontSize:13,fontWeight:600}}>{v}</div></div>)}
+            </div>
+          </div>}
+          <div className="card-title">Scores</div>
+          <div style={{fontSize:11,color:"var(--text2)",margin:"2px 0 6px"}}>Rough estimates, not an audit. Open the business on Google and run an audit before you quote these.</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",columnGap:24}}>
+            {[["Listings","listings"],["Reviews","reviews"],["Social","social"],["Website","ws"],["Ecommerce","ecom"],["Advertising","ads"],["SEO","seo"],["Technology","tech"]].map(([k,f])=>
+              <div key={f} style={{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:"1px solid var(--border)",fontSize:12}}><span style={{color:"var(--text2)"}}>{k}</span><SBar val={l[f]||0}/></div>)}
+          </div>
+        </div>
+        <div className="modal-ft" style={{justifyContent:"space-between"}}>
+          <div style={{display:"flex",gap:8}}>
+            <button className="btn btn-secondary btn-sm" disabled={index===0} style={{opacity:index===0?0.4:1}} onClick={()=>setIndex(index-1)}>← Previous</button>
+            <button className="btn btn-secondary btn-sm" disabled={index>=leads.length-1} style={{opacity:index>=leads.length-1?0.4:1}} onClick={()=>setIndex(index+1)}>Next →</button>
+          </div>
+          <button className="btn btn-primary" onClick={()=>onImport(l)}>📥 Import this lead</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── CONTACT RECORD ───────────────────────────────────────────────────────────
 function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
   const [tab,setTab]=useState("overview");
@@ -605,6 +675,7 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
             live.photoCount=place.photos?.length||0;
             live.hasHours=!!place.regularOpeningHours;
             live.phone=place.nationalPhoneNumber||"";
+            live.mapsUrl=place.googleMapsUri||"";live.placeId=place.id;
           }
         }catch(e){console.warn("Places lookup failed:",e.message);}
       }
@@ -633,6 +704,7 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
       if(live.websiteFromGoogle&&!enriched.website){enriched.website=live.websiteFromGoogle;}
       if(live.found){enriched.hasWeb=!!enriched.website;}
       if(live.phone&&!enriched.phone){enriched.phone=live.phone;}
+      if(live.mapsUrl&&!enriched.mapsUrl){enriched.mapsUrl=live.mapsUrl;enriched.placeId=live.placeId;}
       enriched.grade=s2g(ovr(enriched));
       const data=generateAuditLocally(enriched);
       // Attach live data notes to the audit
@@ -751,6 +823,13 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
                       }
                     </div>
                   ))}
+                  <div style={{gridColumn:"1/-1"}}>
+                    <label className="fi">Google Business Profile</label>
+                    {editing
+                      ? <input className="finput" placeholder="Paste the Google Maps / Business Profile link" value={c.mapsUrl||""} onChange={e=>upd({mapsUrl:e.target.value.trim()})} />
+                      : <div style={{fontSize:13,padding:"5px 0"}}><GbpLink c={c}/></div>
+                    }
+                  </div>
                 </div>
               </div>
               <div className="card">
@@ -813,7 +892,7 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
         <div className="rec-sb">
           <div className="rec-sb-sec">
             <div className="rec-sb-title">Contact Info</div>
-            {[{l:"Email",v:c.email},{l:"Phone",v:c.phone},{l:"Website",v:c.website||"None"},{l:"Location",v:c.location}].map(p=>(
+            {[{l:"Email",v:c.email},{l:"Phone",v:c.phone},{l:"Website",v:c.website||"None"},{l:"Location",v:c.location},{l:"Google Business Profile",v:<GbpLink c={c} short/>}].map(p=>(
               <div key={p.l} className="rec-prop"><div className="rec-prop-l">{p.l}</div><div className="rec-prop-v">{p.v||"—"}</div></div>
             ))}
           </div>
@@ -855,6 +934,7 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
   const [scanStep,setScanStep]=useState(0);
   const [activeTerr,setActiveTerr]=useState(null);
   const [websiteFilter,setWebsiteFilter]=useState("all");
+  const [preview,setPreview]=useState(null);
   const [form,setForm]=useState({name:"",area:"Atlanta, GA",zip:"",niches:[],noWebOnly:false,gradeFilter:"all"});
 
   const scanSteps=["Geocoding area","Searching Google Maps","Checking website status","Scoring leads","Done"];
@@ -947,8 +1027,10 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
       if(websiteFilter==="yes"&&!l.hasWeb)return false;
       return true;
     });
+    const importOne=(l)=>{const added=onImportContacts([{...l,id:Date.now()+Math.random(),status:"new",source:"Territory: "+terr.name}]);toastFn(added?"📥 "+l.biz+" added to Contacts":"ℹ️ "+l.biz+" is already in Contacts");};
     return(
       <div style={{flex:1,overflowY:"auto",padding:20}}>
+        {preview!=null&&<LeadPreview leads={filteredLeads} index={preview} setIndex={setPreview} onClose={()=>setPreview(null)} onImport={importOne}/>}
         <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:16}}>
           <button className="btn btn-secondary btn-sm" onClick={()=>setActiveTerr(null)}>← Territories</button>
           <div style={{width:1,height:16,background:"var(--border)"}}/>
@@ -980,24 +1062,25 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
           <div className="card" style={{padding:0,overflow:"hidden"}}>
             <div style={{padding:"12px 16px",borderBottom:"1px solid var(--border)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <span style={{fontSize:13,fontWeight:600}}>Leads in {terr.name}</span>
-              <span style={{fontSize:11,color:"var(--text2)"}}>{filteredLeads.length} businesses</span>
+              <span style={{fontSize:11,color:"var(--text2)"}}>{filteredLeads.length} businesses · click any row to see the full record before importing</span>
             </div>
             <div style={{overflowX:"auto"}}>
               <table className="dt">
                 <thead>
                   <tr>
-                    <th>Business</th><th>Niche</th><th>Phone</th><th>Website</th>
+                    <th>Business</th><th>Niche</th><th>Phone</th><th>Google</th><th>Website</th>
                     <th>Grade</th><th>SEO</th><th>Reviews</th><th>Ads</th><th>Status</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredLeads.map(l=>{
+                  {filteredLeads.map((l,li)=>{
                     const og=s2g(ovr({...l,ws:l.ws||0,ecom:l.ecom||0,tech:l.tech||0}));
                     return(
-                      <tr key={l.id}>
+                      <tr key={l.id} onClick={()=>setPreview(li)}>
                         <td style={{fontWeight:600}}>{l.biz}</td>
                         <td style={{color:"var(--text2)"}}>{l.niche}</td>
                         <td style={{color:"var(--text2)"}}>{l.phone}</td>
+                        <td style={{whiteSpace:"nowrap"}}><GbpLink c={l} short/></td>
                         <td>{l.hasWeb?<span style={{color:"var(--green)",fontWeight:500}}>✓ Yes</span>:<span style={{color:"var(--red)",fontWeight:600}}>✗ None</span>}</td>
                         <td><Grade g={og} size={24}/></td>
                         <td><SBar val={l.seo}/></td>
@@ -1005,7 +1088,7 @@ function TerritoryMaker({toastFn,onSelectContact,onImportContacts}){
                         <td><SBar val={l.ads}/></td>
                         <td><Chip s={l.status||"new"}/></td>
                         <td>
-                          <button className="btn btn-primary btn-sm" onClick={()=>{if(onImportContacts){const added=onImportContacts([{...l,id:Date.now()+Math.random(),status:"new",source:"Territory: "+terr.name}]);toastFn(added?"📥 "+l.biz+" added to Contacts":"ℹ️ "+l.biz+" is already in Contacts");}else{toastFn("📥 "+l.biz+" imported");}}}>Import</button>
+                          <div style={{display:"flex",gap:6}}><button className="btn btn-secondary btn-sm" onClick={e=>{e.stopPropagation();setPreview(li);}}>View</button><button className="btn btn-primary btn-sm" onClick={e=>{e.stopPropagation();importOne(l);}}>Import</button></div>
                         </td>
                       </tr>
                     );
@@ -1202,6 +1285,7 @@ function parseCSV(text){
     const o=Math.round((seo+reviews+social+ws+ads+listings+ecom+tech)/8);
     const grade=o>=80?"A":o>=60?"B":o>=40?"C":o>=20?"D":"F";
     const phone=get(row,["phone","telephone","mobile"]);
+    const gbp=get(row,["google business","google maps","gbp","maps"]);
     const email=get(row,["email","e-mail"]);
     const niche=get(row,["niche","industry","type","category","vertical"])||"General";
     const location=get(row,["city","location","market","area","state"])||"Atlanta, GA";
@@ -1211,7 +1295,7 @@ function parseCSV(text){
       name:cname,biz,title:"Owner",
       email,phone,
       niche,location,
-      website:hasWebVal||"",hasWeb,
+      website:hasWebVal||"",hasWeb,mapsUrl:isHttp(gbp)?gbp:"",
       grade,seo,reviews,social,ws,ads,listings,ecom,tech,
       status:"new",notes:"",auditData:null,
       activity:[{type:"import",text:"Imported from CSV",time:"Just now"}]
@@ -1229,6 +1313,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
   const [scanStep,setScanStep]=useState(0);
   const [dragOver,setDragOver]=useState(false);
   const [csvPreview,setCsvPreview]=useState(null);
+  const [csvRow,setCsvRow]=useState(null);
   const fileRef=useRef();
 
   const handleCSVFile=async(file)=>{
@@ -1236,7 +1321,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
     const text=await file.text();
     const rows=parseCSV(text);
     if(!rows.length)return toastFn("⚠️ No valid rows found in CSV");
-    setCsvPreview({rows,filename:file.name});
+    setCsvRow(null);setCsvPreview({rows,filename:file.name});
   };
 
   const confirmImport=()=>{
@@ -1285,9 +1370,9 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
         <div style={{marginLeft:"auto",display:"flex",gap:8}}>
           <button className="btn btn-secondary btn-sm" onClick={()=>{
             if(!filtered.length)return toastFn("⚠️ No contacts to export");
-            const cols=["name","biz","title","email","phone","website","niche","location","grade","status","seo","reviews","social","ws","ads","listings","ecom","tech","rating","reviewCount","notes"];
+            const cols=["name","biz","title","email","phone","website","niche","location","grade","status","seo","reviews","social","ws","ads","listings","ecom","tech","rating","reviewCount","mapsUrl","notes"];
             const esc=v=>{const s=v==null?"":String(v);return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
-            const csv=[cols.join(","),...filtered.map(c=>cols.map(k=>esc(c[k])).join(","))].join("\n");
+            const csv=[cols.map(k=>k==="mapsUrl"?"Google Business Profile":k).join(","),...filtered.map(c=>cols.map(k=>esc(k==="mapsUrl"?(gbpLink(c).exact?gbpLink(c).url:""):c[k])).join(","))].join("\n");
             downloadFile(`launch-spark-contacts-${new Date().toISOString().slice(0,10)}.csv`,csv);
             toastFn("📥 Exported "+filtered.length+" contacts");
           }}>↓ Export</button>
@@ -1313,34 +1398,38 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
         {contacts.length===0&&<span style={{marginLeft:"auto",fontSize:11,color:"var(--text3)"}}>No contacts yet</span>}
       </div>
 
+      {csvPreview&&csvRow!=null&&<LeadPreview leads={csvPreview.rows} index={csvRow} setIndex={setCsvRow} onClose={()=>setCsvRow(null)} onImport={l=>{const added=onImport([l]);toastFn(added?"📥 "+l.biz+" added to Contacts":"ℹ️ "+l.biz+" is already in Contacts");}}/>}
+
       {/* CSV Preview Modal */}
       {csvPreview&&(
         <div className="modal-bg" onClick={()=>setCsvPreview(null)}>
-          <div className="modal" style={{maxWidth:700}} onClick={e=>e.stopPropagation()}>
+          <div className="modal" style={{maxWidth:900}} onClick={e=>e.stopPropagation()}>
             <div className="modal-hd">
               <span className="modal-title">Preview — {csvPreview.rows.length} leads from {csvPreview.filename}</span>
               <button className="btn btn-ghost btn-sm" onClick={()=>setCsvPreview(null)}>✕</button>
             </div>
             <div className="modal-body" style={{padding:0,maxHeight:400,overflowY:"auto"}}>
               <table className="dt">
-                <thead><tr><th>Business</th><th>Contact</th><th>Phone</th><th>Website</th><th>Niche</th><th>Location</th><th>Grade</th></tr></thead>
+                <thead><tr><th>Business</th><th>Contact</th><th>Phone</th><th>Website</th><th>Niche</th><th>Location</th><th>Google</th><th>Grade</th></tr></thead>
                 <tbody>
-                  {csvPreview.rows.slice(0,50).map((r,i)=>(
-                    <tr key={i}>
+                  {csvPreview.rows.map((r,i)=>(
+                    <tr key={i} onClick={()=>setCsvRow(i)}>
                       <td style={{fontWeight:600}}>{r.biz}</td>
                       <td>{r.name}</td>
                       <td style={{color:"var(--text2)"}}>{r.phone||"—"}</td>
                       <td>{r.hasWeb?<span style={{color:"var(--green)"}}>✓ Yes</span>:<span style={{color:"var(--red)"}}>✗ None</span>}</td>
                       <td style={{color:"var(--text2)"}}>{r.niche}</td>
                       <td style={{color:"var(--text2)"}}>{r.location}</td>
+                      <td style={{whiteSpace:"nowrap"}}><GbpLink c={r} short/></td>
                       <td><Grade g={r.grade} size={22}/></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {csvPreview.rows.length>50&&<div style={{padding:"10px 16px",fontSize:11,color:"var(--text2)"}}>Showing 50 of {csvPreview.rows.length} rows</div>}
+              
             </div>
             <div className="modal-ft">
+              <span style={{marginRight:"auto",fontSize:11,color:"var(--text2)",alignSelf:"center"}}>Click a row to see the full record</span>
               <button className="btn btn-secondary" onClick={()=>setCsvPreview(null)}>Cancel</button>
               <button className="btn btn-primary" onClick={confirmImport}>✅ Import {csvPreview.rows.length} Leads</button>
             </div>
@@ -1407,7 +1496,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
                 </td>
                 <td><div style={{fontWeight:500,fontSize:12}}>{c.biz}</div><div style={{fontSize:10,color:"var(--text2)"}}>{c.email}</div></td>
                 <td style={{fontSize:12,color:"var(--text2)"}}>{c.niche}</td>
-                <td style={{fontSize:12,color:"var(--text2)"}}>{c.location}</td>
+                <td style={{fontSize:12,color:"var(--text2)"}}>{c.location}<div style={{fontSize:11,marginTop:2}}><GbpLink c={c} short/></div></td>
                 <td>{c.hasWeb?<span style={{color:"var(--green)",fontSize:11,fontWeight:500}}>✓ Yes</span>:<span style={{color:"var(--red)",fontSize:11,fontWeight:600}}>✗ None</span>}</td>
                 <td><Grade g={c.grade} size={24}/></td>
                 <td><SBar val={c.seo}/></td>
@@ -1742,7 +1831,7 @@ function QuickAuditPage({showToast,onSaveLead}){
                     niche:result.types?.[0]?.replace(/_/g," ")||"Local Business",location:result.address||"",website:result.website||"",
                     hasWeb:result.hasWeb,grade:result.grade,
                     seo:seoScore,reviews:result.reviewScore,social:socialScore,ws:result.wsScore,ads:adsScore,listings:result.listingScore,ecom:ecomScore,tech:techScore,
-                    rating:result.rating,reviewCount:result.reviewCount,pageSpeed:result.pageSpeed,photoCount:result.photoCount,hasHours:result.hasHours,
+                    rating:result.rating,reviewCount:result.reviewCount,pageSpeed:result.pageSpeed,photoCount:result.photoCount,hasHours:result.hasHours,mapsUrl:result.mapsUrl,placeId:result.placeId,
                     status:"new",notes:"",auditData:null,activity:[{type:"audit",text:"Saved from Quick Audit — live Google data",time:"Just now"}]};
                   onSaveLead(lead);}}>➕ Save to Contacts</button>
                 <button className="btn btn-secondary" style={{fontSize:12,padding:"8px 16px"}} onClick={()=>{
@@ -1946,7 +2035,7 @@ function QuickAuditPage({showToast,onSaveLead}){
                   niche:result.types?.[0]?.replace(/_/g," ")||"Local Business",location:result.address||"",website:result.website||"",
                   hasWeb:result.hasWeb,grade:result.grade,
                   seo:seoScore,reviews:result.reviewScore,social:socialScore,ws:result.wsScore,ads:result.hasWeb?30:10,listings:result.listingScore,ecom:result.hasWeb?20:0,tech:result.hasWeb?35:10,
-                  rating:result.rating,reviewCount:result.reviewCount,pageSpeed:result.pageSpeed,photoCount:result.photoCount,hasHours:result.hasHours,
+                  rating:result.rating,reviewCount:result.reviewCount,pageSpeed:result.pageSpeed,photoCount:result.photoCount,hasHours:result.hasHours,mapsUrl:result.mapsUrl,placeId:result.placeId,
                   status:"new",notes:"",auditData:null,activity:[{type:"audit",text:"Saved from Quick Audit — live Google data",time:"Just now"}]};
                 onSaveLead(lead);}}>➕ Save Lead to CRM</button>
               <button className="btn btn-secondary" style={{flex:1,justifyContent:"center"}} onClick={async()=>{
@@ -2071,7 +2160,7 @@ function AuditHistoryPage({showToast,onSaveLead}){
                         niche:h.types?.[0]?.replace(/_/g," ")||"Local Business",location:h.address||"",website:h.website||"",
                         hasWeb:h.hasWeb,grade:h.grade,
                         seo:seoH,reviews:h.reviewScore,social:socialH,ws:h.wsScore,ads:h.hasWeb?30:10,listings:h.listingScore,ecom:h.hasWeb?20:0,tech:h.hasWeb?35:10,
-                        rating:h.rating,reviewCount:h.reviewCount,pageSpeed:h.pageSpeed,photoCount:h.photoCount,hasHours:h.hasHours,
+                        rating:h.rating,reviewCount:h.reviewCount,pageSpeed:h.pageSpeed,photoCount:h.photoCount,hasHours:h.hasHours,mapsUrl:h.mapsUrl,placeId:h.placeId,
                         status:"new",notes:"",auditData:null,activity:[{type:"audit",text:"Saved from Audit History — live Google data",time:"Just now"}]});}}>+ CRM</button>
                   </td>
                 </tr>
@@ -2142,7 +2231,7 @@ function AuditHistoryPage({showToast,onSaveLead}){
                 niche:r.types?.[0]?.replace(/_/g," ")||"Local Business",location:r.address||"",website:r.website||"",
                 hasWeb:r.hasWeb,grade:r.grade,
                 seo:seoR,reviews:r.reviewScore,social:socialR,ws:r.wsScore,ads:r.hasWeb?30:10,listings:r.listingScore,ecom:r.hasWeb?20:0,tech:r.hasWeb?35:10,
-                rating:r.rating,reviewCount:r.reviewCount,pageSpeed:r.pageSpeed,photoCount:r.photoCount,hasHours:r.hasHours,
+                rating:r.rating,reviewCount:r.reviewCount,pageSpeed:r.pageSpeed,photoCount:r.photoCount,hasHours:r.hasHours,mapsUrl:r.mapsUrl,placeId:r.placeId,
                 status:"new",notes:"",auditData:null,activity:[{type:"audit",text:"Saved from Audit History — live Google data",time:"Just now"}]});}}>➕ Save to CRM</button>
           </div>
           );
