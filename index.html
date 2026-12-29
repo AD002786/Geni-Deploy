@@ -72,6 +72,8 @@ input,select,textarea{font-family:'Inter',sans-serif;outline:none;border:none}
 
 .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:500}
 .chip::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;flex-shrink:0}
+.status-select{border:1px solid;border-radius:20px;padding:5px 8px;font-size:12px;font-weight:600;cursor:pointer;max-width:140px}
+.status-select:focus-visible{outline:2px solid #EE7D45;outline-offset:2px}
 .chip-new{background:var(--accent-bg);color:var(--accent)}
 .chip-out{background:var(--yellow-bg);color:var(--yellow);border:1px solid var(--yellow-bd)}
 .chip-rep{background:var(--green-bg);color:var(--green);border:1px solid var(--green-bd)}
@@ -216,6 +218,29 @@ try{const k=JSON.parse(localStorage.getItem("geni_keys")||"{}"),n="Google Places
 
 const TERRITORIES=[];
 
+// Lead statuses, in pipeline order
+const STATUSES=[
+  {id:"new",label:"New Lead",c:"#475569",bg:"#f1f5f9"},
+  {id:"contacted",label:"Contacted",c:"#1d4ed8",bg:"#eff6ff"},
+  {id:"noanswer",label:"No Answer",c:"#92400e",bg:"#fffbeb"},
+  {id:"followup",label:"Follow Up",c:"#b84a14",bg:"#fff4ed"},
+  {id:"replied",label:"Replied",c:"#0f766e",bg:"#f0fdfa"},
+  {id:"auditsent",label:"Audit Sent",c:"#6d28d9",bg:"#f5f3ff"},
+  {id:"callbooked",label:"Call Booked",c:"#be185d",bg:"#fdf2f8"},
+  {id:"proposal",label:"Proposal Sent",c:"#4338ca",bg:"#eef2ff"},
+  {id:"won",label:"Won",c:"#15803d",bg:"#f0fdf4"},
+  {id:"lost",label:"Not Interested",c:"#b91c1c",bg:"#fef2f2"},
+];
+const OLD_STATUS={outreach:"contacted",sent:"contacted",closed:"lost"};
+const statusOf=v=>{const k=String(v||"").trim().toLowerCase();return STATUSES.find(x=>x.id===(OLD_STATUS[k]||k)||x.label.toLowerCase()===k)||STATUSES[0];};
+// Change a status and log it on the activity timeline
+function withStatus(c,id){
+  const from=statusOf(c.status),to=statusOf(id);
+  if(from.id===to.id)return c;
+  const now=new Date();
+  return{...c,status:to.id,statusAt:now.toISOString(),activity:[{type:"status",text:"Status changed: "+from.label+" → "+to.label,time:now.toLocaleString()},...(c.activity||[])]};
+}
+
 // Fill in any fields the UI expects so contacts from Territory scans, CSV, Quick Audit or old saves never crash a page
 function normalizeContact(c){
   const n=v=>{const x=Number(v);return Number.isFinite(x)?Math.max(0,Math.min(100,Math.round(x))):0;};
@@ -226,7 +251,7 @@ function normalizeContact(c){
     email:c.email||"",phone:c.phone||"",
     niche:c.niche||"General",location:c.location||"",
     website:c.website||"",hasWeb:c.hasWeb??!!c.website,
-    status:c.status||"new",notes:c.notes||"",
+    status:statusOf(c.status).id,notes:c.notes||"",
     auditData:c.auditData||null,
     activity:Array.isArray(c.activity)?c.activity:[{type:"created",text:"Added"+(c.source?" from "+c.source:""),time:new Date().toLocaleString()}],
   };
@@ -292,9 +317,18 @@ function Grade({g,size=26,onClick}){
 }
 
 function Chip({s}){
-  const m={new:{cls:"chip-new",l:"New"},outreach:{cls:"chip-out",l:"Outreach"},replied:{cls:"chip-rep",l:"Replied"},sent:{cls:"chip-sent",l:"Mail Sent"},closed:{cls:"chip-closed",l:"Closed"}};
-  const c=m[s]||m.new;
-  return <span className={`chip ${c.cls}`}>{c.l}</span>;
+  const c=statusOf(s);
+  return <span className="chip" style={{background:c.bg,color:c.c,whiteSpace:"nowrap"}}>{c.label}</span>;
+}
+
+// Status you can change in place
+function StatusSelect({c,onChange,style}){
+  const st=statusOf(c.status);
+  return(
+    <select className="status-select" aria-label={"Lead status for "+c.biz} value={st.id} onClick={e=>e.stopPropagation()} onChange={e=>onChange(withStatus(c,e.target.value))} style={{background:st.bg,color:st.c,borderColor:st.c,...style}}>
+      {STATUSES.map(x=><option key={x.id} value={x.id} style={{background:"#fff",color:"#1a202c"}}>{x.label}</option>)}
+    </select>
+  );
 }
 
 function SBar({val}){
@@ -783,7 +817,7 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
           <Grade g={og} size={32}/>
-          <Chip s={c.status}/>
+          <StatusSelect c={c} onChange={u=>{upd(u);toastFn("✅ "+c.biz+": "+statusOf(u.status).label);}}/>
           <button onClick={exportPDF} className="btn btn-secondary btn-sm no-print">🖨️ Export PDF</button>
           <button onClick={()=>toastFn("📧 Email queued for "+c.name)} className="btn btn-primary btn-sm">📧 Email</button>
           {confirmDelete
@@ -844,10 +878,9 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
               <div className="card">
                 <div className="card-hd"><span className="card-title">Status</span></div>
                 <div style={{marginBottom:12}}>
-                  <label className="fi">Pipeline Stage</label>
-                  <select className="fselect" value={c.status} onChange={e=>upd({status:e.target.value})} style={{border:"1px solid var(--border)",borderRadius:6}}>
-                    {["new","outreach","replied","sent","closed"].map(s=><option key={s} value={s}>{s.charAt(0).toUpperCase()+s.slice(1)}</option>)}
-                  </select>
+                  <label className="fi">Lead Status</label>
+                  <StatusSelect c={c} onChange={upd} style={{width:"100%",maxWidth:"none",borderRadius:6,padding:"8px 10px"}}/>
+                  <div style={{fontSize:11,color:"var(--text2)",marginTop:5}}>{c.statusAt?"Updated "+new Date(c.statusAt).toLocaleString():"Not updated yet"}</div>
                 </div>
                 <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                   {[{icon:"📧",l:"Email"},{icon:"💼",l:"LinkedIn"},{icon:"💬",l:"SMS"},{icon:"📬",l:"Mail"}].map(a=>(
@@ -867,8 +900,8 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
                 <button className="btn btn-secondary btn-sm" onClick={()=>{upd({activity:[{type:"note",text:"Manual note added",time:"Just now"},...(c.activity||[])]});toastFn("📝 Logged");}}>+ Log</button>
               </div>
               {(c.activity||[]).map((a,i)=>{
-                const icons={created:"🌱",email:"📧",reply:"💬",mail:"📬",sms:"📱",linkedin:"💼",audit:"⚡",note:"📝"};
-                const colors={created:GC.A,email:"var(--accent)",reply:GC.A,mail:"#ea580c",sms:"#7c3aed",linkedin:"#0077b5",audit:"#ca8a04",note:"var(--text2)"};
+                const icons={created:"🌱",email:"📧",reply:"💬",mail:"📬",sms:"📱",linkedin:"💼",audit:"⚡",note:"📝",status:"🔄"};
+                const colors={created:GC.A,email:"var(--accent)",reply:GC.A,mail:"#ea580c",sms:"#7c3aed",linkedin:"#0077b5",audit:"#ca8a04",status:"#b84a14",note:"var(--text2)"};
                 return(
                   <div key={i} className="act-item">
                     <div style={{width:8,height:8,borderRadius:"50%",background:colors[a.type]||"var(--text3)",marginTop:5,flexShrink:0}}/>
@@ -1297,14 +1330,15 @@ function parseCSV(text){
       niche,location,
       website:hasWebVal||"",hasWeb,mapsUrl:isHttp(gbp)?gbp:"",
       grade,seo,reviews,social,ws,ads,listings,ecom,tech,
-      status:"new",notes:"",auditData:null,
+      status:statusOf(get(row,["lead status","status"])).id,notes:"",auditData:null,
       activity:[{type:"import",text:"Imported from CSV",time:"Just now"}]
     };
   }).filter(Boolean);
 }
 
 // ── CONTACTS LIST ────────────────────────────────────────────────────────────
-function ContactsList({contacts,onSelect,toastFn,onImport}){
+function ContactsList({contacts,onSelect,toastFn,onImport,onUpdate}){
+  const [statusF,setStatusF]=useState("all");
   const [search,setSearch]=useState("");
   const [nicheF,setNicheF]=useState("all");
   const [webF,setWebF]=useState("all");
@@ -1344,7 +1378,8 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
     const mn=nicheF==="all"||(c.niche||"").toLowerCase().includes(nicheF.toLowerCase());
     const mw=webF==="all"||(webF==="no"&&!c.hasWeb)||(webF==="yes"&&c.hasWeb);
     const mg=gradeF==="all"||c.grade===gradeF||(gradeF==="DF"&&(c.grade==="D"||c.grade==="F"));
-    return ms&&mn&&mw&&mg;
+    const mst=statusF==="all"||statusOf(c.status).id===statusF;
+    return ms&&mn&&mw&&mg&&mst;
   });
 
   return(
@@ -1366,13 +1401,17 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
           <option value="DF">D + F</option>
           <option value="C">C</option>
         </select>
+        <select aria-label="Filter by status" value={statusF} onChange={e=>setStatusF(e.target.value)} style={{background:"var(--bg)",border:"1px solid var(--border)",borderRadius:6,padding:"6px 10px",fontSize:12,color:"var(--text)"}}>
+          <option value="all">All Statuses</option>
+          {STATUSES.map(x=><option key={x.id} value={x.id}>{x.label} ({contacts.filter(c=>statusOf(c.status).id===x.id).length})</option>)}
+        </select>
         <span style={{fontSize:11,color:"var(--text2)"}}>{filtered.length} contacts</span>
         <div style={{marginLeft:"auto",display:"flex",gap:8}}>
           <button className="btn btn-secondary btn-sm" onClick={()=>{
             if(!filtered.length)return toastFn("⚠️ No contacts to export");
             const cols=["name","biz","title","email","phone","website","niche","location","grade","status","seo","reviews","social","ws","ads","listings","ecom","tech","rating","reviewCount","mapsUrl","notes"];
             const esc=v=>{const s=v==null?"":String(v);return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
-            const csv=[cols.map(k=>k==="mapsUrl"?"Google Business Profile":k).join(","),...filtered.map(c=>cols.map(k=>esc(k==="mapsUrl"?(gbpLink(c).exact?gbpLink(c).url:""):c[k])).join(","))].join("\n");
+            const csv=[cols.map(k=>k==="mapsUrl"?"Google Business Profile":k).join(","),...filtered.map(c=>cols.map(k=>esc(k==="status"?statusOf(c.status).label:k==="mapsUrl"?(gbpLink(c).exact?gbpLink(c).url:""):c[k])).join(","))].join("\n");
             downloadFile(`launch-spark-contacts-${new Date().toISOString().slice(0,10)}.csv`,csv);
             toastFn("📥 Exported "+filtered.length+" contacts");
           }}>↓ Export</button>
@@ -1450,7 +1489,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
       )}
 
       <div style={{display:"flex",gap:0,borderBottom:"1px solid var(--border)",background:"var(--white)",flexShrink:0}}>
-        {[{l:"Total",v:contacts.length,c:"var(--text)"},{l:"No Website",v:contacts.filter(c=>!c.hasWeb).length,c:"var(--red)"},{l:"Grade F",v:contacts.filter(c=>c.grade==="F").length,c:"var(--orange)"},{l:"In Outreach",v:contacts.filter(c=>c.status!=="new").length,c:"var(--accent)"}].map((s,i)=>(
+        {[{l:"Total",v:contacts.length,c:"var(--text)"},{l:"No Website",v:contacts.filter(c=>!c.hasWeb).length,c:"var(--red)"},{l:"Grade F",v:contacts.filter(c=>c.grade==="F").length,c:"var(--orange)"},{l:"In Progress",v:contacts.filter(c=>!["new","won","lost"].includes(statusOf(c.status).id)).length,c:"var(--accent)"}].map((s,i)=>(
           <div key={s.l} style={{flex:1,padding:"8px 14px",borderRight:i<3?"1px solid var(--border)":"none",textAlign:"center"}}>
             <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:17,fontWeight:700,color:s.c}}>{s.v}</div>
             <div style={{fontSize:10,color:"var(--text2)"}}>{s.l}</div>
@@ -1503,7 +1542,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
                 <td><SBar val={c.reviews}/></td>
                 <td><SBar val={c.social}/></td>
                 <td><SBar val={c.ads}/></td>
-                <td><Chip s={c.status}/></td>
+                <td onClick={e=>e.stopPropagation()}><StatusSelect c={c} onChange={u=>{onUpdate(u);toastFn("✅ "+c.biz+": "+statusOf(u.status).label);}}/></td>
                 <td><button className="btn btn-secondary btn-sm" onClick={e=>{e.stopPropagation();onSelect(c);}}>Open →</button></td>
               </tr>
             ))}
@@ -1515,8 +1554,8 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
 }
 
 // ── PIPELINE ─────────────────────────────────────────────────────────────────
-function Pipeline({contacts,onSelect}){
-  const stages=[{s:"new",l:"New Leads",c:"var(--accent)"},{s:"outreach",l:"Outreach Sent",c:"var(--yellow)"},{s:"replied",l:"Replied",c:"var(--green)"},{s:"sent",l:"Mail Sent",c:"var(--purple)"},{s:"closed",l:"Closed",c:"var(--red)"}];
+function Pipeline({contacts,onSelect,onUpdate}){
+  const stages=STATUSES.map(x=>({s:x.id,l:x.label,c:x.c}));
   return(
     <div style={{flex:1,overflow:"hidden",display:"flex",flexDirection:"column"}}>
       <div style={{padding:"12px 16px",borderBottom:"1px solid var(--border)",background:"var(--white)",flexShrink:0}}>
@@ -1525,7 +1564,7 @@ function Pipeline({contacts,onSelect}){
       </div>
       <div className="kanban">
         {stages.map(col=>{
-          const items=contacts.filter(c=>c.status===col.s);
+          const items=contacts.filter(c=>statusOf(c.status).id===col.s);
           return(
             <div key={col.s} className="k-col">
               <div className="k-col-hd" style={{borderTop:`3px solid ${col.c}`}}>
@@ -1544,6 +1583,7 @@ function Pipeline({contacts,onSelect}){
                         {c.hasWeb?<span style={{fontSize:9,color:"var(--green)"}}>✓ web</span>:<span style={{fontSize:9,color:"var(--red)"}}>✗ no web</span>}
                         {c.auditData&&<span style={{fontSize:9,color:"var(--accent)"}}>⚡ audited</span>}
                       </div>
+                      <StatusSelect c={c} onChange={onUpdate} style={{marginTop:8,width:"100%",maxWidth:"none",fontSize:11,padding:"4px 8px"}}/>
                     </div>
                   );
                 })}
@@ -2523,8 +2563,8 @@ function App(){
               </span>
             </div>
             <div className="content">
-              {nav==="contacts"&&<ContactsList contacts={contacts} onSelect={setActiveContact} toastFn={showToast} onImport={importContacts}/>}
-              {nav==="pipeline"&&<Pipeline contacts={contacts} onSelect={setActiveContact}/>}
+              {nav==="contacts"&&<ContactsList onUpdate={updateContact} contacts={contacts} onSelect={setActiveContact} toastFn={showToast} onImport={importContacts}/>}
+              {nav==="pipeline"&&<Pipeline onUpdate={updateContact} contacts={contacts} onSelect={setActiveContact}/>}
               {nav==="territories"&&<TerritoryMaker toastFn={showToast} onSelectContact={setActiveContact} onImportContacts={importContacts}/>}
               {nav==="outreach"&&(
                 <div style={{flex:1,overflowY:"auto",padding:20}}>
