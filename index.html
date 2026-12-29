@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Geni CRM</title>
+<title>Launch Spark HQ</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
@@ -12,10 +12,10 @@
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
   --bg:#f4f6f9;--white:#fff;--surface:#f8fafc;
-  --nav:#1a1f2e;--nav2:#242a3d;--nav-text:#8892a4;
+  --nav:#050505;--nav2:#141414;--nav-text:#a3a3a3;
   --border:#e2e8f0;--border2:#d0d7e2;
   --text:#1a202c;--text2:#64748b;--text3:#94a3b8;
-  --accent:#4f8eff;--accent-bg:#eff5ff;
+  --accent:#b84a14;--accent-bg:#fff4ed;
   --green:#16a34a;--green-bg:#f0fdf4;--green-bd:#bbf7d0;
   --red:#dc2626;--red-bg:#fef2f2;--red-bd:#fecaca;
   --yellow:#d97706;--yellow-bg:#fffbeb;--yellow-bd:#fde68a;
@@ -37,13 +37,13 @@ input,select,textarea{font-family:'Inter',sans-serif;outline:none;border:none}
 .nav-sec-label{font-size:10px;color:rgba(255,255,255,0.25);letter-spacing:1.5px;padding:0 8px;margin-bottom:4px;font-weight:600}
 .nav-btn{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:6px;color:var(--nav-text);font-size:13px;cursor:pointer;transition:all 0.15s;background:transparent;width:100%;text-align:left}
 .nav-btn:hover{background:rgba(255,255,255,0.06);color:#fff}
-.nav-btn.active{background:rgba(79,142,255,0.15);color:#4f8eff;font-weight:500}
+.nav-btn.active{background:rgba(238,125,69,0.16);color:#EE7D45;font-weight:500}
 .nav-icon{font-size:15px;width:18px;text-align:center;flex-shrink:0}
 .nav-badge{margin-left:auto;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.5);font-size:10px;padding:1px 6px;border-radius:10px;font-family:'JetBrains Mono',monospace}
 .nav-badge.hot{background:rgba(220,38,38,0.3);color:#fca5a5}
 .nav-div{height:1px;background:rgba(255,255,255,0.06);margin:6px 10px}
 .nav-user{padding:12px 14px;border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;gap:10px;margin-top:auto}
-.nav-av{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#4f8eff,#7c3aed);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex-shrink:0}
+.nav-av{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#c9571f,#8f380d);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex-shrink:0}
 .agent-pill{display:flex;align-items:center;gap:5px;padding:6px 10px;background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.2);border-radius:20px;margin:6px 10px}
 .agent-dot{width:6px;height:6px;border-radius:50%;background:#22c55e;box-shadow:0 0 6px #22c55e;animation:pulse 2s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
@@ -57,8 +57,8 @@ input,select,textarea{font-family:'Inter',sans-serif;outline:none;border:none}
 .content{flex:1;overflow:hidden;display:flex}
 
 .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:6px;font-size:12px;font-weight:500;transition:all 0.15s;cursor:pointer}
-.btn-primary{background:var(--accent);color:#fff}
-.btn-primary:hover{background:#3d7aff}
+.btn-primary{background:#EE7D45;color:#050505;font-weight:600}
+.btn-primary:hover{background:#F7A94B}
 .btn-secondary{background:var(--white);border:1px solid var(--border);color:var(--text2)}
 .btn-secondary:hover{border-color:var(--border2);color:var(--text)}
 .btn-ghost{background:transparent;color:var(--text2);padding:6px 10px}
@@ -85,7 +85,7 @@ input,select,textarea{font-family:'Inter',sans-serif;outline:none;border:none}
 
 .fi{font-size:11px;font-weight:500;color:var(--text2);letter-spacing:0.3px;display:block;margin-bottom:4px}
 .finput{background:var(--white);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;color:var(--text);width:100%;transition:border-color 0.15s}
-.finput:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(79,142,255,0.1)}
+.finput:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(238,125,69,0.2)}
 .fselect{background:var(--white);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;color:var(--text);width:100%}
 .ftextarea{background:var(--white);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;color:var(--text);width:100%;resize:vertical;min-height:80px;line-height:1.6}
 
@@ -127,10 +127,10 @@ input,select,textarea{font-family:'Inter',sans-serif;outline:none;border:none}
 .k-col-title{font-size:12px;font-weight:600}
 .k-col-body{padding:8px;display:flex;flex-direction:column;gap:8px;min-height:80px}
 .k-card{background:var(--white);border:1px solid var(--border);border-radius:6px;padding:10px 12px;cursor:pointer;transition:all 0.15s}
-.k-card:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(79,142,255,0.1)}
+.k-card:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(238,125,69,0.15)}
 
 .toast-wrap{position:fixed;bottom:20px;right:20px;z-index:999;display:flex;flex-direction:column;gap:8px;pointer-events:none}
-.toast{background:#1a1f2e;color:#fff;border-radius:10px;padding:10px 16px;font-size:12px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 20px rgba(0,0,0,0.2);transform:translateX(120%);opacity:0;transition:all 0.3s ease;max-width:300px}
+.toast{background:#050505;color:#fff;border-radius:10px;padding:10px 16px;font-size:12px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 20px rgba(0,0,0,0.2);transform:translateX(120%);opacity:0;transition:all 0.3s ease;max-width:300px}
 .toast.show{transform:translateX(0);opacity:1}
 
 .grade-pill{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:5px;font-weight:700;font-size:13px;cursor:pointer;transition:transform 0.15s}
@@ -143,7 +143,7 @@ input,select,textarea{font-family:'Inter',sans-serif;outline:none;border:none}
 
 .terr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .terr-card{background:var(--white);border:1px solid var(--border);border-radius:10px;overflow:hidden;transition:all 0.15s;cursor:pointer}
-.terr-card:hover{border-color:var(--accent);box-shadow:0 2px 12px rgba(79,142,255,0.08)}
+.terr-card:hover{border-color:var(--accent);box-shadow:0 2px 12px rgba(238,125,69,0.15)}
 
 @media print{.nav,.topbar,.no-print{display:none!important}.content{display:block!important}body{background:#fff}}
 </style>
@@ -209,8 +209,8 @@ const METRIC_META={
 };
 
 const SEED=[];
-// Embedded API key — always available as fallback even if localStorage is empty
-const EMBEDDED_GOOGLE_KEY="AIzaSyCqRG80kckH3Wnz_SpQigsQvgayVBGmGb8";
+// No key in source: add the Google key in Settings (stored in the browser)
+const EMBEDDED_GOOGLE_KEY="";
 
 const TERRITORIES=[];
 
@@ -389,7 +389,7 @@ function AuditPanel({contact,onRunAudit,auditing,onExportPDF}){
     <div>
       {popup&&<MetricPopup metricKey={popup} val={contact[popup]} bizName={contact.biz} onClose={()=>setPopup(null)}/>}
 
-      <div style={{background:"linear-gradient(135deg,#1a1f2e,#242a3d)",borderRadius:10,padding:"20px 24px",marginBottom:14,display:"flex",alignItems:"center",gap:20}}>
+      <div style={{background:"linear-gradient(135deg,#050505,#1f1f1f)",borderRadius:10,padding:"20px 24px",marginBottom:14,display:"flex",alignItems:"center",gap:20}}>
         <div style={{flex:1}}>
           <div style={{color:"rgba(255,255,255,0.45)",fontSize:10,marginBottom:4,letterSpacing:1}}>DIGITAL PRESENCE SCORE — VENDASTA POWERED</div>
           <div style={{fontFamily:"'JetBrains Mono',monospace",fontSize:40,fontWeight:700,color:GC[og],lineHeight:1}}>{o}<span style={{fontSize:18,color:"rgba(255,255,255,0.3)"}}>/100</span></div>
@@ -475,7 +475,7 @@ function AuditPanel({contact,onRunAudit,auditing,onExportPDF}){
           </div>
           <div className="card" style={{marginBottom:14}}>
             <div className="card-hd"><span className="card-title">Recommended Pitch</span></div>
-            <div style={{background:"var(--accent-bg)",border:"1px solid rgba(79,142,255,0.2)",borderRadius:6,padding:"12px 14px",fontSize:13,lineHeight:1.7,fontStyle:"italic"}}>"{contact.auditData.pitch}"</div>
+            <div style={{background:"var(--accent-bg)",border:"1px solid rgba(238,125,69,0.35)",borderRadius:6,padding:"12px 14px",fontSize:13,lineHeight:1.7,fontStyle:"italic"}}>"{contact.auditData.pitch}"</div>
           </div>
           <div className="card" style={{marginBottom:14}}>
             <div className="card-hd"><span className="card-title">Services to Propose</span></div>
@@ -511,17 +511,17 @@ function OutreachPanel({contact,toastFn}){
   const [open,setOpen]=useState(null);
   const channels=[
     {id:"email",icon:"📧",name:"Cold Email",tool:"HubSpot · Unlayer",
-     script:`Subject: I found 3 things holding back ${contact.biz}\n\nHey ${contact.name.split(" ")[0]},\n\nI ran a free digital audit on ${contact.biz} and your online presence scored a ${contact.grade}. The 3 biggest gaps:\n\n• [Gap 1 from audit]\n• [Gap 2 from audit]\n• [Gap 3 from audit]\n\nFull breakdown: [personalized-link]\n\nWorth a 10-minute call this week?\n\nBest, MO`},
+     script:`Subject: I found 3 things holding back ${contact.biz}\n\nHey ${contact.name.split(" ")[0]},\n\nI ran a free digital audit on ${contact.biz} and your online presence scored a ${contact.grade}. The 3 biggest gaps:\n\n• [Gap 1 from audit]\n• [Gap 2 from audit]\n• [Gap 3 from audit]\n\nFull breakdown: [personalized-link]\n\nWorth a 10-minute call this week?\n\nBest, MO\nLaunch Spark`},
     {id:"linkedin",icon:"💼",name:"LinkedIn Written DM",tool:"Manual / Phantombuster",
      script:`Hey ${contact.name.split(" ")[0]} — I noticed ${contact.biz} isn't ranking in Google's local results for ${contact.location.split(",")[0]}.\n\nI ran a free audit — your score came back ${contact.grade}. Found a few quick wins. Mind if I send over the report? Takes 2 minutes to look at.`},
     {id:"voice",icon:"🎤",name:"Voice Message (LinkedIn / Instagram)",tool:"Manual record",
-     script:`"Hey ${contact.name.split(" ")[0]}, this is MO — I ran a quick audit on ${contact.biz} and found something I think you'd want to know about. You're basically invisible online in ${contact.location.split(",")[0]} right now. I put together a short report — mind if I drop it in your inbox? Takes 2 minutes. Thanks."`},
+     script:`"Hey ${contact.name.split(" ")[0]}, this is MO with Launch Spark — I ran a quick audit on ${contact.biz} and found something I think you'd want to know about. You're basically invisible online in ${contact.location.split(",")[0]} right now. I put together a short report — mind if I drop it in your inbox? Takes 2 minutes. Thanks."`},
     {id:"sms",icon:"💬",name:"SMS",tool:"Twilio · Salesmsg",
-     script:`Hey ${contact.name.split(" ")[0]}, this is MO. Ran a free audit on ${contact.biz} — online presence scored a ${contact.grade}. Your full report: [link]. Worth 2 min?`},
+     script:`Hey ${contact.name.split(" ")[0]}, this is MO with Launch Spark. Ran a free audit on ${contact.biz} — online presence scored a ${contact.grade}. Your full report: [link]. Worth 2 min?`},
     {id:"mail",icon:"📬",name:"Direct Mail",tool:"Lob.com API",
      script:`Postcard to: ${contact.name} — ${contact.biz}\n\nFront: Big "${contact.grade}" grade + 3 bullet gaps callouts\nBack: "Here's what I found about ${contact.biz}..." + QR code to personalized audit page + your contact info\n\nAuto-sent via Lob.com — dynamic template fills name, company, gaps.`},
     {id:"page",icon:"🌐",name:"Personalized Audit Page",tool:"Auto-generated",
-     script:`URL: geni.youragency.com/${contact.biz.toLowerCase().replace(/\s+/g,"-")}\n\nShows ${contact.name.split(" ")[0]}:\n• Full audit score breakdown\n• 3 specific gaps\n• Your service recommendations\n• Book-a-call CTA\n\nYou get notified when they visit. QR code on the mail piece links here.`},
+     script:`URL: [your Launch Spark domain]/${contact.biz.toLowerCase().replace(/\s+/g,"-")}\n\nShows ${contact.name.split(" ")[0]}:\n• Full audit score breakdown\n• 3 specific gaps\n• Your service recommendations\n• Book-a-call CTA\n\nYou get notified when they visit. QR code on the mail piece links here.`},
     {id:"social",icon:"📱",name:"Social Media (Instagram / Facebook)",tool:"Manual sequence",
      script:`Step 1: Like 2 recent posts (24hr delay)\nStep 2: Follow their account (12hr delay)\nStep 3: DM the audit as image screenshot — not a link\nStep 4: If no reply in 48hrs — send voice message:\n\n"Hey ${contact.name.split(" ")[0]}, sent you something about your online presence — just want to make sure you got it!"`},
   ];
@@ -669,15 +669,15 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
     .bar-f{height:100%;border-radius:3px}
     .gap{background:#fef2f2;border:1px solid #fecaca;border-radius:5px;padding:7px 11px;margin-bottom:5px;font-size:12px;display:flex;gap:8px}
     .opp{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:5px;padding:7px 11px;margin-bottom:5px;font-size:12px;display:flex;gap:8px}
-    .pitch{background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px;padding:13px;font-size:13px;line-height:1.7;font-style:italic}
+    .pitch{background:#fff4ed;border:1px solid #f6c3a6;border-radius:7px;padding:13px;font-size:13px;line-height:1.7;font-style:italic}
     .svc{background:#f9fafb;border:1px solid #e2e8f0;border-radius:6px;padding:9px 12px;margin-bottom:6px}
-    .svc-n{font-size:12px;font-weight:600;color:#2563eb;margin-bottom:2px}.svc-r{font-size:11px;color:#64748b}
+    .svc-n{font-size:12px;font-weight:600;color:#b84a14;margin-bottom:2px}.svc-r{font-size:11px;color:#64748b}
     .vals{display:flex;gap:28px;margin-top:10px}
-    .val-n{font-size:22px;font-weight:700;color:#4f8eff;font-family:monospace}.val-l{font-size:10px;color:#94a3b8}
+    .val-n{font-size:22px;font-weight:700;color:#b84a14;font-family:monospace}.val-l{font-size:10px;color:#94a3b8}
     .footer{margin-top:32px;padding-top:14px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;font-size:10px;color:#94a3b8}
     </style></head><body>
     <div class="hd">
-      <div><div style="font-size:10px;color:#94a3b8;letter-spacing:1px;margin-bottom:6px">DIGITAL PRESENCE AUDIT — GENI POWERED BY VENDASTA</div>
+      <div><div style="font-size:10px;color:#94a3b8;letter-spacing:1px;margin-bottom:6px">DIGITAL PRESENCE AUDIT — LAUNCH SPARK, POWERED BY VENDASTA</div>
       <div class="biz">${c.biz}</div><div class="sub">${c.niche} · ${c.location} · ${c.website||"No website"}</div>
       <div class="contact">${c.name} · ${c.email} · ${c.phone}</div></div>
       <div><div class="grade-big">${og}</div><div class="grade-sub">${o}/100 Overall</div></div>
@@ -690,7 +690,7 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
     <h2>Recommended Pitch</h2><div class="pitch">"${c.auditData.pitch}"</div>
     <h2>Services to Propose</h2>${c.auditData.services?.map(s=>`<div class="svc"><div class="svc-n">${s.name}</div><div class="svc-r">${s.reason}</div></div>`).join("")}
     <h2>Estimated Value</h2><div class="vals"><div><div class="val-n">${c.auditData.estimatedValue||"$1,500-$2,500"}</div><div class="val-l">Monthly Retainer</div></div><div><div class="val-n">${c.auditData.closeProb||"70%"}</div><div class="val-l">Close Probability</div></div><div><div class="val-n">${c.auditData.priority||"High"}</div><div class="val-l">Priority</div></div></div>`:""}
-    <div class="footer"><span>Geni CRM · ${new Date().toLocaleDateString()}</span><span>Empify Digital Agency — Confidential</span></div>
+    <div class="footer"><span>Launch Spark HQ · ${new Date().toLocaleDateString()}</span><span>Launch Spark — Confidential</span></div>
     </body></html>`);
     w.document.close();setTimeout(()=>w.print(),600);
   };
@@ -702,7 +702,7 @@ function ContactRecord({contact,onBack,onUpdate,onDelete,toastFn}){
       <div style={{background:"var(--white)",borderBottom:"1px solid var(--border)",padding:"12px 20px",display:"flex",alignItems:"center",gap:12,flexShrink:0}}>
         <button onClick={onBack} className="btn btn-secondary btn-sm">← Contacts</button>
         <div style={{width:1,height:18,background:"var(--border)"}}/>
-        <div style={{width:36,height:36,borderRadius:9,background:"linear-gradient(135deg,#4f8eff,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700,color:"#fff",flexShrink:0}}>{c.name.split(" ").map(n=>n[0]).join("").slice(0,2)}</div>
+        <div style={{width:36,height:36,borderRadius:9,background:"linear-gradient(135deg,#c9571f,#8f380d)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700,color:"#fff",flexShrink:0}}>{c.name.split(" ").map(n=>n[0]).join("").slice(0,2)}</div>
         <div style={{flex:1}}>
           <div style={{fontSize:15,fontWeight:700}}>{c.name}</div>
           <div style={{fontSize:11,color:"var(--text2)"}}>{c.title} · {c.biz}</div>
@@ -1286,7 +1286,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
             const cols=["name","biz","title","email","phone","website","niche","location","grade","status","seo","reviews","social","ws","ads","listings","ecom","tech","rating","reviewCount","notes"];
             const esc=v=>{const s=v==null?"":String(v);return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
             const csv=[cols.join(","),...filtered.map(c=>cols.map(k=>esc(c[k])).join(","))].join("\n");
-            downloadFile(`geni-contacts-${new Date().toISOString().slice(0,10)}.csv`,csv);
+            downloadFile(`launch-spark-contacts-${new Date().toISOString().slice(0,10)}.csv`,csv);
             toastFn("📥 Exported "+filtered.length+" contacts");
           }}>↓ Export</button>
           <button className="btn btn-secondary btn-sm" onClick={()=>fileRef.current&&fileRef.current.click()}>📂 Import CSV</button>
@@ -1349,7 +1349,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
       {scanning&&(
         <div style={{background:"#fffbeb",borderBottom:"1px solid #fde68a",padding:"8px 16px"}}>
           <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:4}}>
-            <span style={{fontSize:12,fontWeight:600,color:"#92400e"}}>⚡ Geni Scan Running...</span>
+            <span style={{fontSize:12,fontWeight:600,color:"#92400e"}}>⚡ Launch Spark Scan Running...</span>
             <div style={{flex:1,height:3,background:"#fde68a",borderRadius:2,overflow:"hidden"}}>
               <div style={{width:`${(scanStep/scanSteps.length)*100}%`,height:"100%",background:"#d97706",transition:"width 0.5s"}}/>
             </div>
@@ -1374,7 +1374,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
             <div style={{fontSize:18,fontWeight:700}}>No contacts yet — let's get some real leads</div>
             <div style={{fontSize:13,color:"var(--text2)",maxWidth:420,lineHeight:1.7}}>You have two ways to add real businesses from Google:</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,maxWidth:500,width:"100%"}}>
-              <div style={{background:"var(--accent-bg)",border:"1px solid rgba(79,142,255,0.25)",borderRadius:10,padding:16,textAlign:"left"}}>
+              <div style={{background:"var(--accent-bg)",border:"1px solid rgba(238,125,69,0.35)",borderRadius:10,padding:16,textAlign:"left"}}>
                 <div style={{fontSize:20,marginBottom:6}}>🔎</div>
                 <div style={{fontWeight:600,fontSize:13,marginBottom:4}}>Quick Audit</div>
                 <div style={{fontSize:12,color:"var(--text2)",lineHeight:1.6}}>Search any business by name, pull live Google data, then save them as a contact.</div>
@@ -1399,7 +1399,7 @@ function ContactsList({contacts,onSelect,toastFn,onImport}){
               <tr key={c.id} onClick={()=>onSelect(c)}>
                 <td>
                   <div style={{display:"flex",alignItems:"center",gap:8}}>
-                    <div style={{width:28,height:28,borderRadius:7,background:"linear-gradient(135deg,#4f8eff,#7c3aed)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,color:"#fff",flexShrink:0}}>{c.name.split(" ").map(n=>n[0]).join("").slice(0,2)}</div>
+                    <div style={{width:28,height:28,borderRadius:7,background:"linear-gradient(135deg,#c9571f,#8f380d)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,color:"#fff",flexShrink:0}}>{c.name.split(" ").map(n=>n[0]).join("").slice(0,2)}</div>
                     <div><div style={{fontWeight:500,fontSize:12}}>{c.name}</div><div style={{fontSize:10,color:"var(--text2)"}}>{c.title}</div></div>
                   </div>
                 </td>
@@ -1698,7 +1698,7 @@ function QuickAuditPage({showToast,onSaveLead}){
         <div style={{fontFamily:"system-ui,sans-serif"}}>
 
           {/* ── HEADER ── */}
-          <div className="card" style={{marginBottom:16,background:"linear-gradient(135deg,var(--accent-bg) 0%,var(--bg) 100%)",border:"1px solid rgba(79,142,255,0.2)"}}>
+          <div className="card" style={{marginBottom:16,background:"linear-gradient(135deg,var(--accent-bg) 0%,var(--bg) 100%)",border:"1px solid rgba(238,125,69,0.35)"}}>
             <div style={{display:"flex",alignItems:"flex-start",gap:20,flexWrap:"wrap"}}>
               {/* SVG Score Ring */}
               <div style={{flexShrink:0,display:"flex",flexDirection:"column",alignItems:"center",gap:4}}>
@@ -1890,7 +1890,7 @@ function QuickAuditPage({showToast,onSaveLead}){
                   <span style={{fontSize:10,color:"var(--text3)",fontStyle:"italic"}}>{item.note}</span>
                 </div>
               ))}
-              <div style={{marginTop:10,padding:"8px 12px",background:"var(--accent-bg)",border:"1px solid rgba(79,142,255,0.2)",borderRadius:6,fontSize:11,color:"var(--accent)"}}>
+              <div style={{marginTop:10,padding:"8px 12px",background:"var(--accent-bg)",border:"1px solid rgba(238,125,69,0.35)",borderRadius:6,fontSize:11,color:"var(--accent)"}}>
                 💡 <strong>Pitch angle:</strong> Even without data, most local businesses have weak social & zero paid ads — lead with this gap.
               </div>
             </div>
@@ -1918,7 +1918,7 @@ function QuickAuditPage({showToast,onSaveLead}){
           </div>
 
           {/* ── ACTION PLAN ── */}
-          <div className="card" style={{background:"var(--accent-bg)",border:"1px solid rgba(79,142,255,0.2)"}}>
+          <div className="card" style={{background:"var(--accent-bg)",border:"1px solid rgba(238,125,69,0.35)"}}>
             <div style={{fontSize:13,fontWeight:700,marginBottom:12,color:"var(--accent)"}}>🎯 Agency Action Plan</div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:10}}>
               {[
@@ -2193,7 +2193,7 @@ function SettingsPage({showToast}){
             <span className="card-title">API Keys</span>
             <span style={{fontSize:10,color:"var(--green)",background:"var(--green-bg)",padding:"2px 8px",borderRadius:10}}>🔒 Stored locally</span>
           </div>
-          <div style={{background:"var(--accent-bg)",border:"1px solid rgba(79,142,255,0.2)",borderRadius:6,padding:"10px 12px",marginBottom:14,fontSize:12,lineHeight:1.7}}>
+          <div style={{background:"var(--accent-bg)",border:"1px solid rgba(238,125,69,0.35)",borderRadius:6,padding:"10px 12px",marginBottom:14,fontSize:12,lineHeight:1.7}}>
             <strong>To enable real audit data:</strong> Add a Google Places + PageSpeed API key. It's free at <a href="https://console.cloud.google.com" target="_blank" rel="noreferrer" style={{color:"var(--accent)"}}>console.cloud.google.com</a> — enable "Places API" and "PageSpeed Insights API", then create a key.
           </div>
           {API_FIELDS.map(f=>(
@@ -2345,7 +2345,7 @@ function App(){
     <>
       <div className="nav">
         <div className="nav-logo">
-          <div className="nav-logo-name">Geni</div>
+          <div className="nav-logo-name">Launch Spark <span style={{color:"#EE7D45"}}>HQ</span></div>
           <div className="nav-logo-sub">LEAD GEN AGENT</div>
         </div>
         <div className="agent-pill">
@@ -2394,7 +2394,7 @@ function App(){
               );
             });
           })()}
-          <button onClick={()=>setNav("settings")} style={{display:"flex",alignItems:"center",gap:6,padding:"5px 10px",color:"rgba(79,142,255,0.7)",fontSize:10,background:"transparent",width:"100%",textAlign:"left",cursor:"pointer",marginTop:2}}>
+          <button onClick={()=>setNav("settings")} style={{display:"flex",alignItems:"center",gap:6,padding:"5px 10px",color:"#EE7D45",fontSize:10,background:"transparent",width:"100%",textAlign:"left",cursor:"pointer",marginTop:2}}>
             <span>⚙️</span><span>Manage API Keys →</span>
           </button>
         </div>
@@ -2402,7 +2402,7 @@ function App(){
           <div className="nav-av">MO</div>
           <div>
             <div style={{fontSize:12,color:"#fff",fontWeight:500}}>MO</div>
-            <div style={{fontSize:10,color:"var(--nav-text)"}}>Agency Owner</div>
+            <div style={{fontSize:10,color:"var(--nav-text)"}}>Launch Spark</div>
           </div>
         </div>
       </div>
