@@ -209,8 +209,10 @@ const METRIC_META={
 };
 
 const SEED=[];
-// No key in source: add the Google key in Settings (stored in the browser)
-const EMBEDDED_GOOGLE_KEY="";
+// Browser key: restricted in Google Cloud to https://ad002786.github.io/* and to Places API (New) + PageSpeed Insights only
+const EMBEDDED_GOOGLE_KEY="AIzaSyA6VPzHiWuOMp1GqdhwR-0y9uPHwk3PSLg";
+// Drop the retired key if this browser saved it, so the current one is used
+try{const k=JSON.parse(localStorage.getItem("geni_keys")||"{}"),n="Google Places / PageSpeed API";if((k[n]||"").endsWith("BGmGb8")){delete k[n];localStorage.setItem("geni_keys",JSON.stringify(k));}}catch(e){}
 
 const TERRITORIES=[];
 
